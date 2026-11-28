@@ -18,8 +18,26 @@ pub use l3_nopartialfillexchange::L3NoPartialFillExchange;
 use crate::{
     backtest::BacktestError,
     depth::MarketDepth,
-    prelude::{Event, OrdType, Order, OrderId, Side, StateValues, TimeInForce},
+    prelude::{Event, OrdType, Order, OrderId, Side, StateValues, Status, TimeInForce},
 };
+
+/// Whether an order response from the exchange reports an execution that the local side has not
+/// applied yet.
+///
+/// The exchange sends each execution in exactly one response, and that response carries the
+/// execution's quantity in `exec_qty` with the order partially filled, filled, or expired (an IOC
+/// whose remainder expired after it executed). `status` alone is not enough, because it is the
+/// order's state rather than an event: a cancel acknowledgement is the exchange's copy of the
+/// order and keeps its last `exec_qty`, and a modify acknowledgement or a rejected request is the
+/// local side's copy, so each repeats an execution that was already applied.
+pub(crate) fn reports_execution(order: &Order) -> bool {
+    order.req != Status::Rejected
+        && order.exec_qty > 0.0
+        && matches!(
+            order.status,
+            Status::PartiallyFilled | Status::Filled | Status::Expired
+        )
+}
 
 /// Provides local-specific interaction.
 pub trait LocalProcessor<MD>: Processor

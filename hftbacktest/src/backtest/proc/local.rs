@@ -6,7 +6,7 @@ use crate::{
         assettype::AssetType,
         models::{FeeModel, LatencyModel},
         order::LocalToExch,
-        proc::{LocalProcessor, Processor},
+        proc::{LocalProcessor, Processor, reports_execution},
         state::State,
     },
     depth::{L2MarketDepth, MarketDepth},
@@ -98,8 +98,9 @@ where
                 wait_resp_order_received = true;
             }
 
-            // Processes receiving order response.
-            if order.status == Status::Filled {
+            // Processes receiving order response. Under `PartialFillExchange` an order can execute
+            // several times, and each execution arrives in its own response.
+            if reports_execution(&order) {
                 self.state.apply_fill(&order);
             }
             // Applies the received order response to the local orders.

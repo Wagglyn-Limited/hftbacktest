@@ -220,6 +220,16 @@ where
             return Err(BacktestError::InvalidOrderStatus);
         }
 
+        // A taker order can execute at several price levels while one request is processed
+        // (`MAKE_RESPONSE == false`). The request's own response, sent by `process_recv_order`,
+        // describes only the last execution, so each earlier execution is sent here as its own
+        // response before the next one overwrites `exec_qty` and `exec_price_tick`. Without this
+        // the local side never sees the earlier executions. `ack_new` clears `exec_qty`, so a
+        // non-zero value here is an execution of the current request that has not been sent.
+        if !MAKE_RESPONSE && order.exec_qty > 0.0 {
+            self.order_e2l.respond(order.clone());
+        }
+
         order.maker = maker;
         if maker {
             order.exec_price_tick = order.price_tick;
@@ -388,6 +398,11 @@ where
         if self.orders.borrow().contains_key(&order.order_id) {
             return Err(BacktestError::OrderIdExist);
         }
+
+        // A modify request that is re-entered here is the local side's copy of the order, which
+        // still holds the order's last execution. Clearing it means a response's `exec_qty` is
+        // non-zero only for an execution made while processing this request (see `fill`).
+        order.exec_qty = 0.0;
 
         if order.side == Side::Buy {
             match order.order_type {
